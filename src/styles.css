@@ -430,6 +430,7 @@ button {
   max-height: min(52vh, 560px);
   overflow: auto;
   position: relative;
+  display: block;
 }
 
 .timeline-virtual-inner {
@@ -441,8 +442,13 @@ button {
   position: absolute;
   top: 0;
   left: 0;
-  right: 0;
-  padding-bottom: 0.45rem;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 0 0.45rem;
+}
+
+.timeline-virtual-row .span-row {
+  height: calc(100% - 0.45rem);
   box-sizing: border-box;
 }
 
@@ -455,6 +461,8 @@ button {
 }
 
 .waterfall-scroll {
+  max-width: 100%;
+  overflow: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
 }
@@ -1013,8 +1021,11 @@ button {
 }
 
 .graph-svg {
+  display: block;
   width: 100%;
-  min-height: 200px;
+  max-width: 100%;
+  height: auto;
+  min-height: 0;
 }
 
 .node-card {
@@ -1377,8 +1388,11 @@ button {
 }
 
 .waterfall-svg {
+  display: block;
   width: 100%;
-  min-height: 160px;
+  max-width: 100%;
+  height: auto;
+  min-height: 0;
 }
 
 .wf-grid {

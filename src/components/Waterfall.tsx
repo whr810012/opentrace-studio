@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { sessionDuration } from '../adapter/jsonl'
 import { criticalPathDuration, findCriticalPath } from '../analytics/criticalPath'
 import { resolveSpanColor } from '../plugins/spanRenderers'
@@ -35,6 +35,29 @@ export function Waterfall({ session, selectedId, onSelect }: Props) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
 
+  const labelW = 150
+  const chartW = 520
+  const width = labelW + chartW + 16
+  const fullHeight = rows.length * ROW_H + 28
+  const fitsViewport = fullHeight <= VIEWPORT_H
+
+  useEffect(() => {
+    if (!selectedId || !scrollerRef.current) return
+    const index = rows.findIndex((span) => span.id === selectedId)
+    if (index < 0) return
+    const el = scrollerRef.current
+    const rowTop = 22 + index * ROW_H
+    const rowBottom = rowTop + ROW_H
+    const viewTop = el.scrollTop
+    const viewBottom = viewTop + el.clientHeight
+    if (rowTop < viewTop || rowBottom > viewBottom) {
+      el.scrollTo({
+        top: Math.max(0, rowTop - el.clientHeight / 3),
+        behavior: 'smooth',
+      })
+    }
+  }, [selectedId, rows])
+
   if (!rows.length) {
     return (
       <div className="panel-body">
@@ -43,13 +66,9 @@ export function Waterfall({ session, selectedId, onSelect }: Props) {
     )
   }
 
-  const labelW = 150
-  const chartW = 520
-  const width = labelW + chartW + 16
-  const fullHeight = rows.length * ROW_H + 28
-  const start = Math.max(0, Math.floor(scrollTop / ROW_H) - 4)
+  const start = fitsViewport ? 0 : Math.max(0, Math.floor(scrollTop / ROW_H) - 4)
   const visibleCount = Math.ceil(VIEWPORT_H / ROW_H) + 8
-  const end = Math.min(rows.length, start + visibleCount)
+  const end = fitsViewport ? rows.length : Math.min(rows.length, start + visibleCount)
   const slice = rows.slice(start, end)
 
   return (
@@ -69,6 +88,7 @@ export function Waterfall({ session, selectedId, onSelect }: Props) {
           width={width}
           height={fullHeight}
           viewBox={`0 0 ${width} ${fullHeight}`}
+          preserveAspectRatio="xMinYMin meet"
           role="img"
           aria-label="Span 瀑布图"
         >

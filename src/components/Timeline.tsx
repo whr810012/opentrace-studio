@@ -30,6 +30,8 @@ const STATUS_ICON = {
 } as const
 
 const ROW_ESTIMATE = 56
+/** Only virtualize large traces — small lists keep normal document flow (avoids empty gaps). */
+const VIRTUAL_THRESHOLD = 48
 
 interface Props {
   session: TraceSession
@@ -82,23 +84,50 @@ export function Timeline({
     })
   }, [session.spans, kindFilter, statusFilter, q])
 
+  const useVirtual = visible.length >= VIRTUAL_THRESHOLD
+
   const virtualizer = useVirtualizer({
-    count: visible.length,
+    count: useVirtual ? visible.length : 0,
     getScrollElement: () => parentRef.current,
     estimateSize: () => ROW_ESTIMATE,
     overscan: 12,
   })
 
   useEffect(() => {
-    if (!selectedId) return
+    if (!useVirtual || !selectedId) return
     const index = visible.findIndex((s) => s.id === selectedId)
     if (index >= 0) virtualizer.scrollToIndex(index, { align: 'auto' })
-  }, [selectedId, visible, virtualizer])
+  }, [selectedId, visible, virtualizer, useVirtual])
+
+  useEffect(() => {
+    if (useVirtual || !selectedId) return
+    const el = parentRef.current?.querySelector(
+      `[data-span-id="${CSS.escape(selectedId)}"]`,
+    )
+    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [selectedId, useVirtual, visible])
 
   const replayCutoff =
     replayIndex === null
       ? null
       : ordered[Math.min(replayIndex, Math.max(0, ordered.length - 1))]?.endMs
+
+  const renderRow = (span: TraceSpan) => {
+    const dur = span.endMs - span.startMs
+    return (
+      <SpanRow
+        key={span.id}
+        span={span}
+        total={total}
+        selected={selectedId === span.id}
+        dimmed={replayCutoff !== null && span.endMs > replayCutoff}
+        slow={dur >= stats.slowThresholdMs && span.status !== 'error'}
+        pinned={pinnedIds?.has(span.id) ?? false}
+        onSelect={onSelect}
+        onTogglePin={onTogglePin}
+      />
+    )
+  }
 
   return (
     <div className="panel-body">
@@ -148,21 +177,23 @@ export function Timeline({
         <span className="chip" title={`慢 span 阈值 ≥ ${stats.slowThresholdMs}ms`}>
           慢 ≥ {stats.slowThresholdMs}ms
         </span>
-        <span className="chip" title="虚拟列表">
+        <span className="chip" title={useVirtual ? '虚拟列表已启用' : 'span 数量'}>
           {visible.length.toLocaleString()} / {session.spans.length.toLocaleString()}
         </span>
       </div>
-      <div className="timeline timeline-virtual" ref={parentRef}>
+      <div
+        className={`timeline ${useVirtual ? 'timeline-virtual' : ''}`}
+        ref={parentRef}
+      >
         {!visible.length ? (
           <p className="empty">当前筛选下无 span。</p>
-        ) : (
+        ) : useVirtual ? (
           <div
             className="timeline-virtual-inner"
             style={{ height: `${virtualizer.getTotalSize()}px` }}
           >
             {virtualizer.getVirtualItems().map((row) => {
               const span = visible[row.index]!
-              const dur = span.endMs - span.startMs
               return (
                 <div
                   key={span.id}
@@ -172,20 +203,13 @@ export function Timeline({
                     transform: `translateY(${row.start}px)`,
                   }}
                 >
-                  <SpanRow
-                    span={span}
-                    total={total}
-                    selected={selectedId === span.id}
-                    dimmed={replayCutoff !== null && span.endMs > replayCutoff}
-                    slow={dur >= stats.slowThresholdMs && span.status !== 'error'}
-                    pinned={pinnedIds?.has(span.id) ?? false}
-                    onSelect={onSelect}
-                    onTogglePin={onTogglePin}
-                  />
+                  {renderRow(span)}
                 </div>
               )
             })}
           </div>
+        ) : (
+          visible.map((span) => renderRow(span))
         )}
       </div>
     </div>
